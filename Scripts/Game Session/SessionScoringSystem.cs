@@ -63,6 +63,11 @@ namespace rinCore
                 PersistentJSON.SaveScore(snapshot, FileFriendlyKey);
             }
 
+            if (GeneralManager.IsEditor)
+            {
+                return;
+            }
+
             long submitableScore = snapshot.ToLong();
             FumoLeaderboard.CurrentLeaderboardKey = ScoreStorageKey;
             _ = FumoLeaderboard.SubmitScoreAsync(submitableScore, meta);

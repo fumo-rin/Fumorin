@@ -16,9 +16,9 @@ namespace rinCore
 
             static SceneLoader.SceneLoadSettings MainMenuSettings => new()
             {
-                Delay = 0.05f,
-                FadeIn = 0.35f,
-                FadeOut = 0.35f,
+                Delay = 0f,
+                FadeIn = 0.15f,
+                FadeOut = 0.15f,
                 Payload = () =>
                 {
                     ClearSessions(true);
@@ -38,9 +38,9 @@ namespace rinCore
 
                     SceneLoader.LoadScenePair(s, @override ?? new()
                     {
-                        Delay = 0.05f,
-                        FadeIn = 0.35f,
-                        FadeOut = 0.35f,
+                        Delay = 0f,
+                        FadeIn = 0.15f,
+                        FadeOut = 0.15f,
                         ForceReload = false,
                     });
                     return true;
@@ -75,9 +75,9 @@ namespace rinCore
 
                 SceneLoader.SceneLoadSettings standardSceneLoad = new()
                 {
-                    Delay = 0.05f,
-                    FadeIn = 0.35f,
-                    FadeOut = 0.35f,
+                    Delay = 0f,
+                    FadeIn = 0.15f,
+                    FadeOut = 0.15f,
                     Payload = a.Payload + (() =>
                     {
                         if (GameSession2.CurrentAs(out GameSession2 s))

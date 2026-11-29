@@ -61,7 +61,36 @@ namespace rinCore
         }
     }
     #endregion
-    public static class RectExtensions
+    #region Normal
+    public static partial class RectExtensions
+    {
+        public static bool OuterNormal(this in Rect rect, in Vector2 worldspace, out Vector2 normal)
+        {
+            normal = Vector2.zero;
+            if (rect.width <= 0f || rect.height <= 0f)
+            {
+                return false;
+            }
+
+            float dx = 0f;
+            if (worldspace.x < rect.xMin) dx = worldspace.x - rect.xMin;
+            else if (worldspace.x > rect.xMax) dx = worldspace.x - rect.xMax;
+
+            float dy = 0f;
+            if (worldspace.y < rect.yMin) dy = worldspace.y - rect.yMin;
+            else if (worldspace.y > rect.yMax) dy = worldspace.y - rect.yMax;
+
+            if (Mathf.Approximately(dx, 0f) && Mathf.Approximately(dy, 0f))
+            {
+                return false;
+            }
+
+            normal = new Vector2(dx, dy).normalized;
+            return true;
+        }
+    }
+    #endregion
+    public static partial class RectExtensions
     {
         public static Rect Shrink(this Rect rect, float x, float y)
         {
@@ -72,6 +101,7 @@ namespace rinCore
                 rect.height - (y * 2f)
             );
         }
+        public static Rect Shrink(this Rect rect, Vector2 v) => Shrink(rect, v.x, v.y);
         public static Rect Shift(this Rect rect, float x, float y)
         {
             return new Rect(

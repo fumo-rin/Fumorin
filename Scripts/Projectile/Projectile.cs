@@ -55,9 +55,28 @@ namespace rinCore.Bullet
     {
     }
     #endregion
+    #region Offscreen Action & Clear Extras
+    public partial class Projectile
+    {
+        public float? ExtraClearRadius;
+        public Action<OffscreenActionData> WhenOffscreen;
+        public struct OffscreenActionData
+        {
+            public Projectile SenderProjectile;
+            public Vector2 ValidPosition;
+            public Vector2 LastVelocity;
+            public Vector2 WallHitNormal;
+            public float NewExtraClearRadius;
+        }
+    }
+    #endregion
     #region Extended Actions & Utilities
     public partial class Projectile
     {
+        public bool Action_UnsafeClone(Projectile p, out Projectile clone)
+        {
+            return CreateFrom(p, out clone);
+        }
         public Projectile Action_Bounce(Vector2 normal, float bounce)
         {
             float speed = _regularVelocity.magnitude;
@@ -74,6 +93,11 @@ namespace rinCore.Bullet
         public Projectile Action_ModifySpeed(float multiplier)
         {
             _regularVelocity = _regularVelocity.ScaleToMagnitude(_regularVelocity.magnitude * multiplier);
+            return this;
+        }
+        public Projectile Action_ChangeVelocity(Vector2 v)
+        {
+            _regularVelocity = v;
             return this;
         }
 
@@ -353,11 +377,32 @@ namespace rinCore.Bullet
                     continue;
 
                 float dt = batchDT * proj.SpeedMod;
+                Vector2 pos = proj.FinalizedPosition;
+                float extraClear = proj.ExtraClearRadius ?? 0f;
 
-                if (settings.GlobalClear != null && settings.GlobalClear.clear.HasValue)
+                if (settings.GlobalClear.clear is Rect baseClearRect)
                 {
-                    if (!settings.GlobalClear.clear.Value.Contains(proj.FinalizedPosition))
+                    Rect? activeClearBox = extraClear != 0f
+                        ? baseClearRect.Shrink(-extraClear, -extraClear)
+                        : baseClearRect;
+
+                    if (!activeClearBox?.Contains(pos) ?? false)
                     {
+                        if (proj.WhenOffscreen is not null)
+                        {
+                            Vector2 validPos = proj.HasPreviousPosition(out Vector2 prevPos) ? prevPos : pos;
+                            Vector2 hitNormal = (activeClearBox?.OuterNormal(in pos, out Vector2 n2) ?? false) ? n2 : Vector2.down;
+
+                            proj.WhenOffscreen.Invoke(new OffscreenActionData
+                            {
+                                SenderProjectile = proj,
+                                LastVelocity = proj.FinalizedVelocity,
+                                ValidPosition = validPos,
+                                WallHitNormal = -hitNormal,
+                                NewExtraClearRadius = extraClear + 1f
+                            });
+                        }
+
                         proj.IsValid = false;
                         continue;
                     }
@@ -365,9 +410,9 @@ namespace rinCore.Bullet
 
                 if (graze && !grazedProjectiles.Contains(proj.SpawnIndex) &&
                     proj.Faction.IsHostileWith(player.AssignedFaction) &&
-                    proj.FinalizedPosition.SquareDistanceToLessThan(player.CenterOrCurrentPosition, 1.15f))
+                    pos.SquareDistanceToLessThan(player.CenterOrCurrentPosition, 1.15f))
                 {
-                    firstGraze ??= proj.FinalizedPosition;
+                    firstGraze ??= pos;
                     grazedProjectiles.Add(proj.SpawnIndex);
                     grazeCount++;
                 }
@@ -544,7 +589,7 @@ namespace rinCore.Bullet
                 return _currentPosition;
             }
         }
-        Vector2 _regularVelocity;
+        public Vector2 _regularVelocity { get; private set; }
         public Vector2 ExtraVelocity;
         Vector2? PreviousPosition = null;
         Vector2? PreviousFinalizedVelocity;
@@ -670,6 +715,10 @@ namespace rinCore.Bullet
         }
         public static Projectile BuildProjectile(BulletPacket b)
         {
+            if (Dialogue.IsRunning)
+            {
+                return null;
+            }
             if (CreateProjectile(b, out Projectile newP))
             {
                 newP.BaseDamage = b.Damage;
@@ -697,6 +746,36 @@ namespace rinCore.Bullet
             return true;
         }
         #endregion
+        static bool CreateFrom(in Projectile original, out Projectile p)
+        {
+            p = null;
+            if (original != null && original.IsValid)
+            {
+                p = new Projectile
+                {
+                    Sealable = original.Sealable,
+                    Sender = original.Sender,
+                    data = original.data,
+                    BaseDamage = original.BaseDamage,
+                    ExtraVelocity = original.ExtraVelocity,
+                    FixedColorMod = original.FixedColorMod,
+                    PreviousFinalizedVelocity = original.PreviousFinalizedVelocity,
+                    _currentPosition = original._currentPosition,
+                    PreviousPosition = original.PreviousPosition,
+                    _regularVelocity = original._regularVelocity,
+                    spawnTime = Time.time,
+                    animationOffsetSeconds = original.animationOffsetSeconds,
+                    mods = original.mods,
+                    SpeedMod = original.SpeedMod <= 0f ? 1f : original.SpeedMod,
+                    IsValid = true,
+                    FlareColor = original.FlareColor,
+                    WhenOffscreen = null
+                };
+                ProjectileRunner.InjectProjectile(p);
+                return true;
+            }
+            return p != null && p.IsValid;
+        }
         static bool CreateProjectile(BulletPacket b, out Projectile p)
         {
             void Cancel(Vector2 position, Vector2 direction)
@@ -732,6 +811,7 @@ namespace rinCore.Bullet
                 SpeedMod = b.SpeedMod ?? 1f,
                 IsValid = true,
                 FlareColor = b.FlareColor,
+                WhenOffscreen = null
             };
             ProjectileRunner.InjectProjectile(p);
             return true;

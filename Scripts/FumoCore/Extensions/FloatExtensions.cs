@@ -123,6 +123,36 @@ namespace rinCore
         {
             return Mathf.Clamp(f, min, max);
         }
+        public static float SoftClamp(this float f, float min, float max, float power = 2f)
+        {
+            bool inverted = min > max;
+            float low = inverted ? max : min;
+            float high = inverted ? min : max;
+            float safePower = Mathf.Max(0.01f, power);
+            float span = Mathf.Max(0.0001f, high - low);
+
+            float result = f;
+            if (f < low)
+            {
+                float over = low - f;
+                float t = over / (over + span);
+                result = low - span * Mathf.Pow(t, 1f / safePower) * (1f - Mathf.Pow(1f - t, safePower));
+            }
+            else if (f > high)
+            {
+                float over = f - high;
+                float t = over / (over + span);
+                result = high + span * Mathf.Pow(t, 1f / safePower) * (1f - Mathf.Pow(1f - t, safePower));
+            }
+
+            if (!inverted)
+            {
+                return result;
+            }
+
+            float mid = (low + high) * 0.5f;
+            return mid * 2f - result;
+        }
         public static float Clamp(this float f, Vector2 range)
         {
             return Clamp(f, range.x, range.y);

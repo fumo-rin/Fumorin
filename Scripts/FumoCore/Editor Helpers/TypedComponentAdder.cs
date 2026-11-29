@@ -1,6 +1,5 @@
 using System;
 using UnityEngine;
-using WebSocketSharp;
 
 #if UNITY_EDITOR
 using UnityEditor;
@@ -61,7 +60,7 @@ namespace rinCore
                 string extra = attr.ExtraCategory;
                 string categoryPath = !string.IsNullOrEmpty(attr.CustomCategory)
                     ? attr.CustomCategory
-                    : $"{assemblyName}/{baseTypeName}" + (extra.IsNullOrEmpty() ? "" : "/" + extra);
+                    : $"{assemblyName}/{baseTypeName}" + (string.IsNullOrEmpty(extra) ? "" : "/" + extra);
 
                 string typeName = type.Name;
                 string itemPath = $"{categoryPath}/{typeName}";

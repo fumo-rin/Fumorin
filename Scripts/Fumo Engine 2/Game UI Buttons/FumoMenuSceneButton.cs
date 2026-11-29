@@ -32,9 +32,9 @@ namespace rinCore
             if (sceneToLoad != null && !SceneLoader.IsLoading)
                 SceneLoader.LoadScenePair(sceneToLoad, new()
                 {
-                    Delay = 0.05f,
-                    FadeIn = 0.35f,
-                    FadeOut = 0.35f,
+                    Delay = 0f,
+                    FadeIn = 0.15f,
+                    FadeOut = 0.15f,
                     Payload = () =>
                     {
                         if (Deprecated_EndSession_GS1 || Mode.Match(SessionEndingMode.GameSession1_EndSession))

@@ -125,6 +125,7 @@ namespace rinCore
         [SerializeField] private Button decrementIndex;
         [SerializeField] private Button nextPageButton;
         [SerializeField] private Button prevPageButton;
+        [SerializeField] private Button refreshButton;
         [SerializeField] private TMP_Text keyText;
         [SerializeField] private TMP_Text pageText;
 
@@ -163,7 +164,7 @@ namespace rinCore
                 CurrentLeaderboardKey = keyToUse;
                 UpdateLeaderboardLabel();
                 UpdatePageLabel();
-                TriggerFetch(keyToUse, currentPage);
+                TriggerFetch(keyToUse, currentPage, forceRefresh: false);
             }
         }
 
@@ -176,6 +177,12 @@ namespace rinCore
             if (decrementIndex != null) decrementIndex.BindSingleAction(() => CycleLeaderboard(-1));
             if (nextPageButton != null) nextPageButton.BindSingleAction(() => CyclePage(1));
             if (prevPageButton != null) prevPageButton.BindSingleAction(() => CyclePage(-1));
+            if (refreshButton != null) refreshButton.BindSingleAction(() =>
+            {
+                string keyToUse = GetOrFallbackKey(leaderBoardKeys);
+                if (!string.IsNullOrEmpty(keyToUse))
+                    TriggerFetch(keyToUse, currentPage, forceRefresh: true);
+            });
         }
 
         public void RefreshStateFromStorage()
@@ -205,7 +212,7 @@ namespace rinCore
             UpdateLeaderboardLabel();
             UpdatePageLabel();
 
-            TriggerFetch(CurrentLeaderboardKey, currentPage);
+            TriggerFetch(CurrentLeaderboardKey, currentPage, forceRefresh: false);
         }
 
         private void CyclePage(int delta)
@@ -216,12 +223,12 @@ namespace rinCore
 
             string keyToUse = GetOrFallbackKey(leaderBoardKeys);
             if (!string.IsNullOrEmpty(keyToUse))
-                TriggerFetch(keyToUse, currentPage);
+                TriggerFetch(keyToUse, currentPage, forceRefresh: false);
         }
 
-        private void TriggerFetch(string key, int page)
+        private void TriggerFetch(string key, int page, bool forceRefresh = false)
         {
-            _ = BuildAsync(key, page);
+            _ = BuildAsync(key, page, forceRefresh);
         }
 
         private void UpdateLeaderboardLabel()
@@ -282,16 +289,16 @@ namespace rinCore
             }
         }
 
-        public async Task BuildAsync(string key, int page = 0)
+        public async Task BuildAsync(string key, int page = 0, bool forceRefresh = false)
         {
             if (string.IsNullOrEmpty(key)) return;
 
             CurrentLeaderboardKey = key;
             EnsureBoardEntriesCreated();
 
-            if (cachedLeaderboards.TryGetValue(key, out var cache) && cache.TryGetPage(page, out var cachedData))
+            if (!forceRefresh && cachedLeaderboards.TryGetValue(key, out var cache) && cache.TryGetPage(page, out var cachedData))
             {
-                ApplyCachedEntries(cachedData);
+                ApplyCachedEntries(cachedData, page);
                 return;
             }
 
@@ -302,13 +309,17 @@ namespace rinCore
             var token = fetchCts.Token;
 
             bool ready = await UGSInitializer.IsReadyAsync();
-            if (!ready || token.IsCancellationRequested || thisFetchId != activeFetchId) return;
+            if (!ready)
+            {
+                Debug.LogWarning("[FumoLeaderboard] UGSInitializer.IsReadyAsync() returned false.");
+                return;
+            }
+            if (token.IsCancellationRequested || thisFetchId != activeFetchId) return;
 
             try
             {
                 int offset = page * count;
 
-                // Step 1: Call UGS on Main Thread so RateLimiter can safely read Time.unscaledTime
                 var scoresResponse = await LeaderboardsService.Instance.GetScoresAsync(
                     key,
                     new GetScoresOptions
@@ -321,12 +332,9 @@ namespace rinCore
 
                 if (token.IsCancellationRequested || thisFetchId != activeFetchId) return;
 
-                // Step 2: Pass UGS payload into Task.Run to do parsing & profanity checks on Background Thread!
-                var cacheList = await Task.Run(() =>
+                var cacheList = new List<LeaderboardCacheEntry>(count);
+                if (scoresResponse?.Results != null)
                 {
-                    var parsedList = new List<LeaderboardCacheEntry>(count);
-                    if (scoresResponse?.Results == null) return parsedList;
-
                     int resultsCount = scoresResponse.Results.Count;
 
                     for (int i = 0; i < resultsCount && i < count; i++)
@@ -352,15 +360,12 @@ namespace rinCore
                             catch (Exception) { }
                         }
 
-                        parsedList.Add(new LeaderboardCacheEntry(score, playerName, parsedMeta));
+                        cacheList.Add(new LeaderboardCacheEntry(score, playerName, parsedMeta));
                     }
-
-                    return parsedList;
-                }, token);
+                }
 
                 if (token.IsCancellationRequested || thisFetchId != activeFetchId) return;
 
-                // Step 3: Apply UI updates on Main Thread cleanly!
                 for (int i = 0; i < board.Count; i++)
                 {
                     if (board[i] == null) continue;
@@ -395,9 +400,10 @@ namespace rinCore
             }
         }
 
-        private void ApplyCachedEntries(List<LeaderboardCacheEntry> cachedData)
+        private void ApplyCachedEntries(List<LeaderboardCacheEntry> cachedData, int page)
         {
             EnsureBoardEntriesCreated();
+            int offset = page * count;
             for (int i = 0; i < board.Count; i++)
             {
                 if (board[i] == null) continue;
@@ -405,7 +411,7 @@ namespace rinCore
                 if (i < cachedData.Count)
                 {
                     var entry = cachedData[i];
-                    board[i].Set(entry, i + 1);
+                    board[i].Set(entry, offset + i + 1);
                     board[i].gameObject.SetActive(true);
                 }
                 else
@@ -450,16 +456,11 @@ namespace rinCore
                 var options = new AddPlayerScoreOptions();
                 if (metadata != null)
                 {
-                    string sanitizedJson = await Task.Run(() =>
+                    string rawJson = JsonUtility.ToJson(metadata);
+                    string cleanJson = SanitizeInputString(rawJson, 1024);
+                    if (!string.IsNullOrEmpty(cleanJson) && Encoding.UTF8.GetByteCount(cleanJson) <= 1024)
                     {
-                        string rawJson = JsonUtility.ToJson(metadata);
-                        string cleanJson = SanitizeInputString(rawJson, 1024);
-                        return (!string.IsNullOrEmpty(cleanJson) && Encoding.UTF8.GetByteCount(cleanJson) <= 1024) ? cleanJson : null;
-                    });
-
-                    if (!string.IsNullOrEmpty(sanitizedJson))
-                    {
-                        options.Metadata = sanitizedJson;
+                        options.Metadata = cleanJson;
                     }
                 }
 

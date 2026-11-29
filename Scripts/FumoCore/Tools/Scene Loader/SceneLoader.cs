@@ -55,7 +55,7 @@ namespace rinCore
             {
                 yield return null;
 #if UNITY_EDITOR
-                LoadScenePair(scenePack.EditorStartingScene, new SceneLoadSettings { Payload = null, Delay = 0f, FadeOut = 0.35f });
+                LoadScenePair(scenePack.EditorStartingScene, new SceneLoadSettings { Payload = null, Delay = 0f, FadeOut = 0.15f });
 #else
                 if (scenePack.LoadStartingSceneInBuild && scenePack.BuildStartingScene != null)
                     LoadScenePair(scenePack.BuildStartingScene, new SceneLoadSettings { Payload = null, Delay = 5f });
@@ -111,8 +111,8 @@ namespace rinCore
             SceneLoadSettings finalSettings = settings ?? new SceneLoadSettings()
             {
                 Delay = 0f,
-                FadeIn = 0.35f,
-                FadeOut = 0.35f,
+                FadeIn = 0.15f,
+                FadeOut = 0.15f,
                 ForceReload = false
             };
 

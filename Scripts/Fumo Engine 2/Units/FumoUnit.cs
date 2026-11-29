@@ -4,7 +4,6 @@ using System.Linq;
 using UnityEngine;
 using rinCore.Bullet;
 using System;
-using System.IO;
 
 namespace rinCore
 {
@@ -400,7 +399,15 @@ namespace rinCore
     public partial class FumoUnit : IWeaponSwingLock
     {
         public float SwapLockEnd { get; set; }
-        public float SwingLockEnd { get; set; }
+        float _swingLockField;
+        public float SwingLockEnd
+        {
+            get => _swingLockField;
+            set
+            {
+                _swingLockField = value.Max(_swingLockField);
+            }
+        }
     }
     #endregion
     #region Unit Faction
@@ -723,7 +730,7 @@ namespace rinCore
                 return transform.position;
             }
         }
-        public float UnitRadius => 0.5f;
+        public virtual float UnitRadius => 0.5f;
         [SerializeField] Rigidbody2D rb;
         public Rigidbody2D RB => rb;
         [field: SerializeField] public Pather pather { get; internal set; }
@@ -788,7 +795,7 @@ namespace rinCore
         private void OnEnable()
         {
             FastUpdate.RegisterItem(this);
-            SwingLockEnd = Time.time + 0.75f;
+            SwingLockEnd = Time.time + 0.05f;
             SwapLockEnd = Time.time + 0.75f;
             WhenEnable();
             if (this.AssignedFaction == (UFaction.Enemy))
