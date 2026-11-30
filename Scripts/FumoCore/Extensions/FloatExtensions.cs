@@ -100,6 +100,10 @@ namespace rinCore
         {
             return f + (target - f) * lerp;
         }
+        public static double LerpUnclamped(this double f, double target, double lerp)
+        {
+            return f + (target - f) * lerp;
+        }
         #region Summary For Map From 01
         /// <summary>
         /// Maps a 0-1 value to a range of a to b. 0.4 for 5 to 10 for example would be 7.
